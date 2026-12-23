@@ -53,8 +53,12 @@
     Slick.prototype._on = function (node, type, fn, options) {
         node.addEventListener(type, fn, options || false); this.listeners.push([node,type,fn,options || false]);
     };
-    Slick.prototype._show = function () { return Math.max(1, Number(this.options.slidesToShow) || 1); };
-    Slick.prototype._scroll = function () { return Math.max(1, Number(this.options.slidesToScroll) || 1); };
+    Slick.prototype._show = function () {
+        return Math.max(1, Math.floor(Number(this.options.slidesToShow) || 1));
+    };
+    Slick.prototype._scroll = function () {
+        return Math.max(1, Math.floor(Number(this.options.slidesToScroll) || 1));
+    };
     Slick.prototype._init = function () {
         this.element.classList.add('slick-slider','slick-initialized');
         if (this.options.rtl) this.element.setAttribute('dir','rtl');
@@ -71,15 +75,35 @@
         if (this.options.autoplay) this.play(); emit(this.element,'init',{slick:this});
     };
     Slick.prototype._buildClones = function () {
-        var self=this; this.track.textContent=''; this._clones=[];
-        if (this.options.infinite && !this.options.fade && this.slideCount>this._show()) {
-            this.slides.forEach(function (slide) { var c=slide.cloneNode(true); c.classList.add('slick-cloned');
-                c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(function(n){n.removeAttribute('id');});
-                c.setAttribute('aria-hidden','true'); c.setAttribute('data-slick-index',slide.getAttribute('data-slick-index')); self._clones.push(c); });
+        var self = this;
+        var cloneCount = this.options.infinite && !this.options.fade && this.slideCount > this._show()
+            ? this._show() : 0;
+        var leading = [], trailing = [];
+        this.track.replaceChildren();
+
+        for (var i = 0; i < cloneCount; i++) {
+            var before = this.slides[this.slideCount - cloneCount + i].cloneNode(true);
+            var after = this.slides[i].cloneNode(true);
+            [before, after].forEach(function (clone, index) {
+                clone.classList.add('slick-cloned');
+                clone.removeAttribute('id');
+                clone.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
+                clone.querySelectorAll('a,button,input,select,textarea,[tabindex]').forEach(function (node) {
+                    node.setAttribute('tabindex', '-1');
+                });
+                clone.setAttribute('aria-hidden', 'true');
+                clone.setAttribute('data-slick-index', index === 0
+                    ? String(self.slideCount - cloneCount + i - self.slideCount)
+                    : String(i + self.slideCount));
+            });
+            leading.push(before);
+            trailing.push(after);
         }
-        this._clones.forEach(function(s){self.track.appendChild(s);});
-        this.slides.forEach(function(s){self.track.appendChild(s);});
-        this._clones.forEach(function(s){self.track.appendChild(s.cloneNode(true));});
+
+        leading.forEach(function (slide) { self.track.appendChild(slide); });
+        this.slides.forEach(function (slide) { self.track.appendChild(slide); });
+        trailing.forEach(function (slide) { self.track.appendChild(slide); });
+        this._leadingCloneCount = leading.length;
     };
     Slick.prototype._buildControls = function () {
         var host=target(this.options.appendArrows,this.element);
@@ -119,7 +143,7 @@
         this.track.style.transition=animate&&this.options.useCSS!==false?'transform '+this.options.speed+'ms '+this.options.cssEase:'none';
         if(this.options.fade){this.slides.forEach(function(s,i){s.style.zIndex=i===this.currentSlide?this.options.zIndex:this.options.zIndex-1;s.style.opacity=i===this.currentSlide?'1':'0';},this);return;}
         var size=this.options.vertical?this.list.clientHeight/this._show():this.list.clientWidth/this._show();
-        var distance=(this._clones.length+this.currentSlide)*size;
+        var distance=(this._leadingCloneCount+this.currentSlide)*size;
         if(this.options.rtl&&!this.options.vertical)distance=-distance;
         this.track.style.transform=this.options.vertical?'translate3d(0,'+(-distance)+'px,0)':'translate3d('+(-distance)+'px,0,0)';
         if(this.options.adaptiveHeight&&this.slides[this.currentSlide])this.list.style.height=this.slides[this.currentSlide].offsetHeight+'px';
@@ -249,7 +273,15 @@
         this.listeners.forEach(function(x){x[0].removeEventListener(x[1],x[2],x[3]);});this.listeners=[];
         if(this._observer)this._observer.disconnect();this.generated.forEach(function(n){if(n.parentNode)n.remove();});
         if(this.list&&this.list.parentNode)this.list.remove();
-        this.originalChildren.forEach(function(s){s.classList.remove('slick-slide','slick-active','slick-current','slick-center','slick-cloned');s.removeAttribute('aria-hidden');s.removeAttribute('data-slick-index');this.element.appendChild(s);},this);
+        this.originalChildren.forEach(function (slide) {
+            var state = this.originalSlideState.get(slide);
+            [['class', state.className], ['style', state.style], ['aria-hidden', state.ariaHidden],
+                ['data-slick-index', state.slideIndex]].forEach(function (attribute) {
+                if (attribute[1] === null) slide.removeAttribute(attribute[0]);
+                else slide.setAttribute(attribute[0], attribute[1]);
+            });
+            this.element.appendChild(slide);
+        }, this);
         if(this.originalClass===null)this.element.removeAttribute('class');else this.element.setAttribute('class',this.originalClass);
         if(this.originalStyle===null)this.element.removeAttribute('style');else this.element.setAttribute('style',this.originalStyle);
         if(this.originalDir===null)this.element.removeAttribute('dir');else this.element.setAttribute('dir',this.originalDir);
