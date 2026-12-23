@@ -29,6 +29,9 @@
             state[attribute] = slide.getAttribute(attribute);
             return state;
         }, {});
+    }    function restoreAttribute(element, name, value) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
     }
     function positiveInteger(value, fallback) {
         var number = Number(value);
@@ -596,15 +599,13 @@
         this.originalChildren.forEach(function (slide) {
             var state = this.originalSlideState.get(slide);
             slideAttributes.forEach(function (attribute) {
-                var value = state[attribute];
-                if (value === null) slide.removeAttribute(attribute);
-                else slide.setAttribute(attribute, value);
+                restoreAttribute(slide, attribute, state[attribute]);
             });
             this.element.appendChild(slide);
         }, this);
-        if(this.originalClass===null)this.element.removeAttribute('class');else this.element.setAttribute('class',this.originalClass);
-        if(this.originalStyle===null)this.element.removeAttribute('style');else this.element.setAttribute('style',this.originalStyle);
-        if(this.originalDir===null)this.element.removeAttribute('dir');else this.element.setAttribute('dir',this.originalDir);
+        restoreAttribute(this.element, 'class', this.originalClass);
+        restoreAttribute(this.element, 'style', this.originalStyle);
+        restoreAttribute(this.element, 'dir', this.originalDir);
         this.unslicked=true;if(this.element.slick===this)delete this.element.slick;emit(this.element,'destroy',{slick:this});return this;
     };
     Slick.init = function (selector,options) {
