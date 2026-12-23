@@ -74,14 +74,13 @@
     Slick.defaults = defaults;
     Slick.prototype._cacheResponsivePoints = function () {
         var points = this.originalOptions.responsive;
-        this._responsivePoints = Array.isArray(points) ? points.reduce(function (result, point) {
+        var mobileFirst = !!this.originalOptions.mobileFirst;
+        this._responsivePoints = Array.isArray(points) ? points.map(function (point) {
             var breakpoint = Number(point && point.breakpoint);
-            if (Number.isFinite(breakpoint)) result.push({breakpoint:breakpoint, settings:point.settings});
-            return result;
-        }, []).sort(function (a, b) {
-            return this.originalOptions.mobileFirst
-                ? a.breakpoint - b.breakpoint : b.breakpoint - a.breakpoint;
-        }.bind(this)) : [];
+            return Number.isFinite(breakpoint) ? {breakpoint:breakpoint, settings:point.settings} : null;
+        }).filter(Boolean).sort(function (a, b) {
+            return mobileFirst ? a.breakpoint - b.breakpoint : b.breakpoint - a.breakpoint;
+        }) : [];
     };
     Slick.prototype._on = function (node, type, fn, options) {
         node.addEventListener(type, fn, options || false); this.listeners.push([node,type,fn,options || false]);
