@@ -452,12 +452,22 @@
         for (var i = this.currentSlide; i < end; i++) {
             if (this.slides[i]) this.slides[i].querySelectorAll('img[data-lazy]').forEach(this._loadImage, this);
         }
-    };    Slick.prototype.next = Slick.prototype.slickNext = function () { return this._goTo(this.currentSlide+this._scroll()); };
-    Slick.prototype.prev = Slick.prototype.slickPrev = function () { return this._goTo(this.currentSlide-this._scroll()); };
-    Slick.prototype.goTo = Slick.prototype.slickGoTo = function (index,dontAnimate) { return this._goTo(parseInt(index,10)||0,dontAnimate); };
-    Slick.prototype.getCurrent = Slick.prototype.slickCurrentSlide = function () { return this.currentSlide; };
+    };    Slick.prototype.next = Slick.prototype.slickNext = function () {
+        return this._goTo(this.currentSlide + this._scroll());
+    };
+    Slick.prototype.prev = Slick.prototype.slickPrev = function () {
+        return this._goTo(this.currentSlide - this._scroll());
+    };
+    Slick.prototype.goTo = Slick.prototype.slickGoTo = function (index, dontAnimate) {
+        return this._goTo(parseInt(index, 10) || 0, dontAnimate);
+    };
+    Slick.prototype.getCurrent = Slick.prototype.slickCurrentSlide = function () {
+        return this.currentSlide;
+    };
     Slick.prototype.getSlick = function () { return this; };
-    Slick.prototype.getOption = Slick.prototype.slickGetOption = function (name) { return this.options[name]; };
+    Slick.prototype.getOption = Slick.prototype.slickGetOption = function (name) {
+        return this.options[name];
+    };
     Slick.prototype.setOption = Slick.prototype.slickSetOption = function (name, value, refresh) {
         var updates;
         if (name && typeof name === 'object') {
