@@ -30,6 +30,10 @@
             return state;
         }, {});
     }
+    function positiveInteger(value, fallback) {
+        var number = Number(value);
+        return Number.isFinite(number) && number > 0 ? Math.max(1, Math.floor(number)) : fallback;
+    }
     function make(value) {
         if (value && value.nodeType === 1) return value;
         if (typeof value !== 'string') return null;
@@ -83,10 +87,10 @@
         node.addEventListener(type, fn, options || false); this.listeners.push([node,type,fn,options || false]);
     };
     Slick.prototype._show = function () {
-        return Math.max(1, Math.floor(Number(this.options.slidesToShow) || 1));
+        return positiveInteger(this.options.slidesToShow, 1);
     };
     Slick.prototype._scroll = function () {
-        return Math.max(1, Math.floor(Number(this.options.slidesToScroll) || 1));
+        return positiveInteger(this.options.slidesToScroll, 1);
     };
     Slick.prototype._init = function () {
         this.element.classList.add('slick-slider','slick-initialized');
