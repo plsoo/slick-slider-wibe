@@ -37,7 +37,22 @@
         var data = {};
         if (element.hasAttribute('data-slick')) data = JSON.parse(element.getAttribute('data-slick'));
         this.element = element; this.options = Object.assign({}, defaults, data, options || {});
-        this.originalOptions = Object.assign({}, this.options); this.originalChildren = Array.from(element.children);
+        this.originalOptions = Object.assign({}, this.options);
+        this._responsivePoints = Array.isArray(this.originalOptions.responsive)
+            ? this.originalOptions.responsive.filter(function (point) {
+                return point && Number.isFinite(Number(point.breakpoint));
+            }).slice().sort(function (a, b) {
+                return this.originalOptions.mobileFirst
+                    ? Number(a.breakpoint) - Number(b.breakpoint)
+                    : Number(b.breakpoint) - Number(a.breakpoint);
+            }.bind(this)) : [];
+        this.originalChildren = Array.from(element.children);
+        this.originalSlideState = new Map(this.originalChildren.map(function (node) {
+            return [node, {
+                className: node.getAttribute('class'), style: node.getAttribute('style'),
+                ariaHidden: node.getAttribute('aria-hidden'), slideIndex: node.getAttribute('data-slick-index')
+            }];
+        }));
         this.originalClass = element.getAttribute('class'); this.originalStyle = element.getAttribute('style');
         this.originalDir = element.getAttribute('dir'); this.listeners = []; this.generated = [];
         this.currentSlide = Math.max(0, Number(this.options.initialSlide) || 0);
@@ -207,15 +222,24 @@
         emit(this.element,'swipe',{slick:this,direction:forward?'left':'right'});
     };
     Slick.prototype._responsive = function (initial) {
-        var points=this.originalOptions.responsive;if(!Array.isArray(points)||!points.length)return;
-        var width=window.innerWidth;if(this.options.respondTo==='slider')width=this.element.getBoundingClientRect().width;
-        if(this.options.respondTo==='min')width=Math.min(width,this.element.getBoundingClientRect().width);
-        var mobile=!!this.originalOptions.mobileFirst;
-        points=points.slice().sort(function(a,b){return mobile?a.breakpoint-b.breakpoint:b.breakpoint-a.breakpoint;});
-        var match=points.find(function(p){return mobile?width>p.breakpoint:width<p.breakpoint;}), bp=match?match.breakpoint:null;
+        var points = this._responsivePoints;
+        if (!points.length) return;
+        var width = window.innerWidth;
+        if (this.options.respondTo === 'slider' || this.options.respondTo === 'min') {
+            var sliderWidth = this.element.getBoundingClientRect().width;
+            width = this.options.respondTo === 'slider' ? sliderWidth : Math.min(width, sliderWidth);
+        }
+        var mobile = !!this.originalOptions.mobileFirst;
+        var match = points.find(function (point) {
+            return mobile ? width > Number(point.breakpoint) : width < Number(point.breakpoint);
+        });
+        var bp = match ? Number(match.breakpoint) : null;
         if(bp===this._breakpoint)return;this._breakpoint=bp;
         if(match&&match.settings==='unslick'){this.unslick(bp);return;}
         this.options=Object.assign({},this.originalOptions,match?match.settings:{});
+        if (!this.options.infinite) {
+            this.currentSlide = Math.min(this.currentSlide, Math.max(0, this.slideCount - this._show()));
+        }
         this._rebuild(true);
         if(!initial)emit(this.element,'breakpoint',{slick:this,breakpoint:bp});
     };
