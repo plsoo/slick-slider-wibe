@@ -190,14 +190,18 @@
         if (this.options.centerMode && !this.options.vertical) this.list.style.padding = '0 ' + this.options.centerPadding;
         if (this.options.adaptiveHeight && this.slides[this.currentSlide]) this.list.style.height = this.slides[this.currentSlide].offsetHeight + 'px';
     };
+    Slick.prototype._slideOffset = function () {
+        var size=this.options.vertical?this.list.clientHeight/this._show():this.list.clientWidth/this._show();
+        var distance=(this._leadingCloneCount+this.currentSlide)*size;
+        if(this.options.rtl&&!this.options.vertical)distance=-distance;
+        return -distance;
+    };
     Slick.prototype._position = function (animate) {
         if(!this.track)return;
         this.track.style.transition=animate&&this.options.useCSS!==false?'transform '+this.options.speed+'ms '+this.options.cssEase:'none';
         if(this.options.fade){this.slides.forEach(function(s,i){s.style.zIndex=i===this.currentSlide?this.options.zIndex:this.options.zIndex-1;s.style.opacity=i===this.currentSlide?'1':'0';},this);return;}
-        var size=this.options.vertical?this.list.clientHeight/this._show():this.list.clientWidth/this._show();
-        var distance=(this._leadingCloneCount+this.currentSlide)*size;
-        if(this.options.rtl&&!this.options.vertical)distance=-distance;
-        this.track.style.transform=this.options.vertical?'translate3d(0,'+(-distance)+'px,0)':'translate3d('+(-distance)+'px,0,0)';
+        var offset=this._slideOffset();
+        this.track.style.transform=this.options.vertical?'translate3d(0,'+offset+'px,0)':'translate3d('+offset+'px,0,0)';
         if(this.options.adaptiveHeight&&this.slides[this.currentSlide])this.list.style.height=this.slides[this.currentSlide].offsetHeight+'px';
     };
     Slick.prototype._setSlideAccessibility = function (slide, active) {
@@ -271,15 +275,25 @@
         this._on(this.list, 'touchstart', function (event) {
             if (!self.options.swipe || !event.touches.length) return;
             var point = event.touches[0];
-            self._touch = {x:point.clientX, y:point.clientY};
+            self._touch = {x:point.clientX, y:point.clientY, offset:self._slideOffset(), dragging:false, pointer:'touch'};
         }, {passive:true});
-        this._on(this.list, 'touchcancel', function () { self._touch = null; }, {passive:true});
+        this._on(this.list, 'touchmove', function (event) { self._swipeMove(event); }, {passive:false});
+        this._on(this.list, 'touchcancel', function () {
+            if (self._touch && self._touch.dragging) self._position(true);
+            self._touch = null;
+        }, {passive:true});
         this._on(this.list, 'mousedown', function (event) {
-            if (self.options.draggable && event.button === 0) self._touch = {x:event.clientX, y:event.clientY};
+            if (!self.options.swipe || !self.options.draggable || event.button !== 0) return;
+            event.preventDefault();
+            self._touch = {x:event.clientX, y:event.clientY, offset:self._slideOffset(), dragging:false, pointer:'mouse'};
+        });
+        this._on(window, 'mousemove', function (event) {
+            if (self._touch && self._touch.pointer === 'mouse') self._swipeMove(event);
+        });
+        this._on(window, 'mouseup', function (event) {
+            if (self._touch && self._touch.pointer === 'mouse') self._swipeEnd(event);
         });
         this._on(this.list, 'touchend', function (event) { self._swipeEnd(event); });
-        this._on(this.list, 'mouseup', function (event) { self._swipeEnd(event); });
-        this._on(this.list, 'mouseleave', function (event) { if (self._touch) self._swipeEnd(event); });
         this._on(window, 'resize', function () {
             clearTimeout(self._resizeTimer);
             self._resizeTimer = setTimeout(function () {
@@ -292,6 +306,22 @@
         });
         if(typeof ResizeObserver!=='undefined'){this._observer=new ResizeObserver(function(){self._dimensions();self._position(false);});this._observer.observe(this.element);}
     };
+    Slick.prototype._swipeMove = function (event) {
+        if (!this._touch || !this.options.swipe) return;
+        var start = this._touch;
+        var point = event.touches && event.touches.length ? event.touches[0] : event;
+        if (!Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
+        var vertical = this.options.vertical || this.options.verticalSwiping;
+        var delta = vertical ? point.clientY - start.y : point.clientX - start.x;
+        if (!start.dragging && Math.abs(delta) < 3) return;
+        start.dragging = true;
+        if (start.pointer === 'touch' && event.cancelable) event.preventDefault();
+        var offset = start.offset + delta;
+        this.track.style.transition = 'none';
+        this.track.style.transform = vertical
+            ? 'translate3d(0,' + offset + 'px,0)'
+            : 'translate3d(' + offset + 'px,0,0)';
+    };
     Slick.prototype._swipeEnd = function (event) {
         if (!this._touch) return;
         var start = this._touch;
@@ -299,12 +329,18 @@
         if (!this.options.swipe || event.type === 'touchcancel') return;
 
         var point = event.changedTouches && event.changedTouches.length ? event.changedTouches[0] : event;
-        if (!Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
+        if (!Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) {
+            if (start.dragging) this._position(true);
+            return;
+        }
         var vertical = this.options.vertical || this.options.verticalSwiping;
         var delta = vertical ? point.clientY - start.y : point.clientX - start.x;
         var extent = vertical ? this.list.clientHeight : this.list.clientWidth;
         var threshold = Math.max(1, Number(this.options.touchThreshold) || 5);
-        if (!extent || Math.abs(delta) < extent / threshold) return;
+        if (!extent || Math.abs(delta) < extent / threshold) {
+            if (start.dragging) this._position(true);
+            return;
+        }
 
         var forward = delta < 0;
         if (this.options.rtl && !vertical) forward = !forward;
@@ -315,6 +351,8 @@
                 slick:this,
                 direction:vertical ? (delta < 0 ? 'up' : 'down') : (delta < 0 ? 'left' : 'right')
             });
+        } else if (start.dragging) {
+            this._position(true);
         }
     };
     Slick.prototype._responsive = function (initial) {
