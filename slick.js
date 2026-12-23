@@ -18,7 +18,15 @@
         prevArrow:'<button class="slick-prev" aria-label="Previous" type="button">Previous</button>',
         nextArrow:'<button class="slick-next" aria-label="Next" type="button">Next</button>'
     };
+    var slideAttributes = ['class', 'style', 'aria-hidden', 'data-slick-index'];
+
     function emit(el, name, detail) { el.dispatchEvent(new CustomEvent(name, {bubbles:true, detail:detail})); }
+    function rememberSlide(slide) {
+        return slideAttributes.reduce(function (state, attribute) {
+            state[attribute] = slide.getAttribute(attribute);
+            return state;
+        }, {});
+    }
     function make(value) {
         if (value && value.nodeType === 1) return value;
         if (typeof value !== 'string') return null;
@@ -42,10 +50,7 @@
         this.originalChildren = Array.from(element.children);
         this._tabIndexState = new Map();
         this.originalSlideState = new Map(this.originalChildren.map(function (node) {
-            return [node, {
-                className: node.getAttribute('class'), style: node.getAttribute('style'),
-                ariaHidden: node.getAttribute('aria-hidden'), slideIndex: node.getAttribute('data-slick-index')
-            }];
+            return [node, rememberSlide(node)];
         }));
         this.originalClass = element.getAttribute('class'); this.originalStyle = element.getAttribute('style');
         this.originalDir = element.getAttribute('dir'); this.listeners = []; this.generated = [];
@@ -101,6 +106,10 @@
             ? this._show() : 0;
         var leading = [], trailing = [];
         this.track.replaceChildren();
+        this.slides.forEach(function (slide, index) {
+            slide.classList.add('slick-slide');
+            slide.setAttribute('data-slick-index', index);
+        });
 
         for (var i = 0; i < cloneCount; i++) {
             var before = this.slides[this.slideCount - cloneCount + i].cloneNode(true);
@@ -401,15 +410,56 @@
         clearInterval(this._timer);this.paused=false;this.options.autoplay=true;
         if(this.slideCount>this._show())this._timer=setInterval(function(){if(!this.paused&&!this.interrupted&&!this.focussed)this.next();}.bind(this),Math.max(1,Number(this.options.autoplaySpeed)||3000));return this;
     };
-    Slick.prototype.addSlide = Slick.prototype.slickAdd = function (markup,index,before) {
-        var slide=make(markup);if(!slide)return false;
-        index=typeof index==='number'?index:this.slides.length;
-        this.slides.splice(Math.max(0,Math.min(index+(before?0:1),this.slides.length)),0,slide);this._rebuild();return this;
+    Slick.prototype.addSlide = Slick.prototype.slickAdd = function (markup, index, before) {
+        var slide = make(markup);
+        if (!slide) return false;
+
+        index = typeof index === 'number' ? index : this.slides.length;
+        var insertionIndex = Math.max(0, Math.min(index + (before ? 0 : 1), this.slides.length));
+        this.originalSlideState.set(slide, rememberSlide(slide));
+        this.slides.splice(insertionIndex, 0, slide);
+
+        var nextSlide = this.slides[insertionIndex + 1];
+        var originalIndex = nextSlide ? this.originalChildren.indexOf(nextSlide) : this.originalChildren.length;
+        this.originalChildren.splice(originalIndex < 0 ? this.originalChildren.length : originalIndex, 0, slide);
+        if (this._unfiltered) {
+            var unfilteredIndex = nextSlide ? this._unfiltered.indexOf(nextSlide) : this._unfiltered.length;
+            this._unfiltered.splice(unfilteredIndex < 0 ? this._unfiltered.length : unfilteredIndex, 0, slide);
+        }
+        this._rebuild();
+        return this;
     };
-    Slick.prototype.removeSlide = Slick.prototype.slickRemove = function (index,before,removeAll) {
-        if(removeAll)this.slides=[];else{if(typeof index==='boolean'){before=index;index=before?0:this.slides.length-1;}else if(before)index--;
-            if(index<0||index>=this.slides.length)return false;this.slides.splice(index,1);}
-        this.currentSlide=Math.min(this.currentSlide,Math.max(0,this.slides.length-1));this._rebuild();return this;
+    Slick.prototype.removeSlide = Slick.prototype.slickRemove = function (index, before, removeAll) {
+        var removed;
+        if (removeAll) {
+            removed = this._unfiltered ? this._unfiltered.slice() : this.slides.slice();
+            this.slides = [];
+            this._unfiltered = null;
+        } else {
+            if (typeof index === 'boolean') {
+                before = index;
+                index = before ? 0 : this.slides.length - 1;
+            } else if (before) {
+                index--;
+            }
+            if (index < 0 || index >= this.slides.length) return false;
+            removed = [this.slides[index]];
+            this.slides.splice(index, 1);
+            if (this._unfiltered) {
+                this._unfiltered = this._unfiltered.filter(function (slide) {
+                    return slide !== removed[0];
+                });
+            }
+        }
+
+        var removedSlides = new Set(removed);
+        this.originalChildren = this.originalChildren.filter(function (slide) {
+            return !removedSlides.has(slide);
+        });
+        removed.forEach(function (slide) { this.originalSlideState.delete(slide); }, this);
+        this.currentSlide = Math.min(this.currentSlide, Math.max(0, this.slides.length - 1));
+        this._rebuild();
+        return this;
     };
     Slick.prototype._rebuild = function (silent) {
         var controls = new Set(this.generated);
@@ -450,10 +500,10 @@
         });
         this.originalChildren.forEach(function (slide) {
             var state = this.originalSlideState.get(slide);
-            [['class', state.className], ['style', state.style], ['aria-hidden', state.ariaHidden],
-                ['data-slick-index', state.slideIndex]].forEach(function (attribute) {
-                if (attribute[1] === null) slide.removeAttribute(attribute[0]);
-                else slide.setAttribute(attribute[0], attribute[1]);
+            slideAttributes.forEach(function (attribute) {
+                var value = state[attribute];
+                if (value === null) slide.removeAttribute(attribute);
+                else slide.setAttribute(attribute, value);
             });
             this.element.appendChild(slide);
         }, this);
