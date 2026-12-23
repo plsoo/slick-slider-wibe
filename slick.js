@@ -165,7 +165,11 @@
         for (var i = 0; i < slides.length; i++) {
             var slide = slides[i];
             if (this.options.fade) {
-                slide.style.cssText += ';position:absolute;inset:0;width:100%;opacity:0;transition:opacity ' + this.options.speed + 'ms ' + this.options.cssEase;
+                slide.style.position = 'absolute';
+                slide.style.inset = '0';
+                slide.style.width = '100%';
+                slide.style.opacity = '0';
+                slide.style.transition = 'opacity ' + this.options.speed + 'ms ' + this.options.cssEase;
             } else {
                 slide.style.flex = '0 0 ' + (100 / count) + '%';
                 slide.style.minWidth = '0';
