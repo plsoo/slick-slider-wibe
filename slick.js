@@ -476,8 +476,17 @@
     };
     Slick.prototype.pause = Slick.prototype.slickPause = function () { clearInterval(this._timer);this.paused=true;return this; };
     Slick.prototype.play = Slick.prototype.slickPlay = function () {
-        clearInterval(this._timer);this.paused=false;this.options.autoplay=true;
-        if(this.slideCount>this._show())this._timer=setInterval(function(){if(!this.paused&&!this.interrupted&&!this.focussed)this.next();}.bind(this),Math.max(1,Number(this.options.autoplaySpeed)||3000));return this;
+        clearInterval(this._timer);
+        this.paused = false;
+        this.options.autoplay = true;
+        if (this.slideCount > this._show()) {
+            var self = this;
+            var delay = Math.max(1, Number(this.options.autoplaySpeed) || 3000);
+            this._timer = setInterval(function () {
+                if (!self.paused && !self.interrupted && !self.focussed) self.next();
+            }, delay);
+        }
+        return this;
     };
     Slick.prototype.addSlide = Slick.prototype.slickAdd = function (markup, index, before) {
         var slide = make(markup);
