@@ -296,7 +296,7 @@
         this._on(this.list, 'touchstart', function (event) {
             if (!self.options.swipe || !event.touches.length) return;
             var point = event.touches[0];
-            self._touch = {x:point.clientX, y:point.clientY, offset:self._slideOffset(), dragging:false, pointer:'touch'};
+            self._touch = {x:point.clientX, y:point.clientY, offset:self._slideOffset(), time:Date.now(), dragging:false, pointer:'touch'};
         }, {passive:true});
         this._on(this.list, 'touchmove', function (event) { self._swipeMove(event); }, {passive:false});
         this._on(this.list, 'touchcancel', function () {
@@ -306,7 +306,7 @@
         this._on(this.list, 'mousedown', function (event) {
             if (!self.options.swipe || !self.options.draggable || event.button !== 0) return;
             event.preventDefault();
-            self._touch = {x:event.clientX, y:event.clientY, offset:self._slideOffset(), dragging:false, pointer:'mouse'};
+            self._touch = {x:event.clientX, y:event.clientY, offset:self._slideOffset(), time:Date.now(), dragging:false, pointer:'mouse'};
         });
         this._on(window, 'mousemove', function (event) {
             if (self._touch && self._touch.pointer === 'mouse') self._swipeMove(event);
@@ -358,7 +358,11 @@
         var delta = vertical ? point.clientY - start.y : point.clientX - start.x;
         var extent = vertical ? this.list.clientHeight : this.list.clientWidth;
         var threshold = Math.max(1, Number(this.options.touchThreshold) || 5);
-        if (!extent || Math.abs(delta) < extent / threshold) {
+        var distance = Math.abs(delta);
+        var elapsed = Math.max(1, Date.now() - start.time);
+        var passedDistance = distance >= extent / (threshold * 1.25);
+        var flicked = distance >= Math.min(32, extent * 0.08) && distance / elapsed >= 0.35;
+        if (!extent || (!passedDistance && !flicked)) {
             if (start.dragging) this._position(true);
             return;
         }
@@ -417,8 +421,10 @@
         if (index === previous) return this;
         var transitionIndex = index;
         if (this.options.infinite && this._leadingCloneCount && !dontAnimate && Number(this.options.speed) > 0) {
-            if (index === 0 && requestedIndex > previous) transitionIndex = this.slideCount;
-            else if (index === this.slideCount - 1 && requestedIndex < previous) transitionIndex = -1;
+            var movingForward = requestedIndex > previous || (index === 0 && previous === this.slideCount - 1);
+            var movingBackward = requestedIndex < previous || (index === this.slideCount - 1 && previous === 0);
+            if (index === 0 && movingForward) transitionIndex = this.slideCount;
+            else if (index === this.slideCount - 1 && movingBackward) transitionIndex = -1;
         }
         emit(this.element, 'beforeChange', {slick:this, currentSlide:previous, nextSlide:index, source:source || 'api'});
         this.currentSlide = index;
