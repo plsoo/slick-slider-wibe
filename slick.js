@@ -120,6 +120,22 @@
             for(var i=0;i<n;i++){var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=String(i+1);li.appendChild(b);dots.appendChild(li);}
             this.dots=dots; target(this.options.appendDots,this.element).appendChild(dots); this.generated.push(dots);
         }
+        this._bindControls();
+    };
+    Slick.prototype._bindControls = function () {
+        var self = this;
+        if (this.prevArrow) this._on(this.prevArrow, 'click', function (event) {
+            event.preventDefault(); self.prev();
+        });
+        if (this.nextArrow) this._on(this.nextArrow, 'click', function (event) {
+            event.preventDefault(); self.next();
+        });
+        if (this.dots) this._on(this.dots, 'click', function (event) {
+            var button = event.target.closest('button');
+            if (!button || !self.dots.contains(button)) return;
+            var index = Array.prototype.indexOf.call(self.dots.children, button.parentNode);
+            if (index >= 0) self.goTo(index * self._scroll());
+        });
     };
     Slick.prototype._dimensions = function () {
         var count = Math.max(1, this.track.children.length), show = this._show();
@@ -167,9 +183,6 @@
     };
     Slick.prototype._bind = function () {
         var self=this;
-        if(this.prevArrow)this._on(this.prevArrow,'click',function(e){e.preventDefault();self.prev();});
-        if(this.nextArrow)this._on(this.nextArrow,'click',function(e){e.preventDefault();self.next();});
-        if(this.dots)this._on(this.dots,'click',function(e){var b=e.target.closest('button');if(b)self.goTo(Array.prototype.indexOf.call(self.dots.children,b.parentNode)*self._scroll());});
         this._on(this.list,'keydown',function(e){if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
             if(e.key==='ArrowLeft'){e.preventDefault();self.options.rtl?self.next():self.prev();}
             if(e.key==='ArrowRight'){e.preventDefault();self.options.rtl?self.prev():self.next();}});
@@ -203,7 +216,7 @@
         if(bp===this._breakpoint)return;this._breakpoint=bp;
         if(match&&match.settings==='unslick'){this.unslick(bp);return;}
         this.options=Object.assign({},this.originalOptions,match?match.settings:{});
-        this._dimensions();this._position(false);this._classes();
+        this._rebuild(true);
         if(!initial)emit(this.element,'breakpoint',{slick:this,breakpoint:bp});
     };
     Slick.prototype._goTo = function (index,dontAnimate,source) {
@@ -254,10 +267,23 @@
             if(index<0||index>=this.slides.length)return false;this.slides.splice(index,1);}
         this.currentSlide=Math.min(this.currentSlide,Math.max(0,this.slides.length-1));this._rebuild();return this;
     };
-    Slick.prototype._rebuild = function () {
-        this.slideCount=this.slides.length;this.generated.forEach(function(n){if(n.parentNode)n.remove();});this.generated=[];
-        this.dots=this.prevArrow=this.nextArrow=null;this._buildClones();this._buildControls();this._dimensions();this._position(false);this._classes();
-        emit(this.element,'reInit',{slick:this});
+    Slick.prototype._rebuild = function (silent) {
+        var controls = new Set(this.generated);
+        this.listeners = this.listeners.filter(function (listener) {
+            if (!controls.has(listener[0])) return true;
+            listener[0].removeEventListener(listener[1], listener[2], listener[3]);
+            return false;
+        });
+        this.generated.forEach(function (node) { if (node.parentNode) node.remove(); });
+        this.generated = [];
+        this.slideCount = this.slides.length;
+        this.dots = this.prevArrow = this.nextArrow = null;
+        this._buildClones();
+        this._buildControls();
+        this._dimensions();
+        this._position(false);
+        this._classes();
+        if (!silent) emit(this.element, 'reInit', {slick:this});
     };
     Slick.prototype.filterSlides = Slick.prototype.slickFilter = function (filter) {
         if(!this._unfiltered)this._unfiltered=this.slides.slice();
