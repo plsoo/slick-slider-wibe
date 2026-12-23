@@ -85,6 +85,15 @@
     Slick.prototype._on = function (node, type, fn, options) {
         node.addEventListener(type, fn, options || false); this.listeners.push([node,type,fn,options || false]);
     };
+    Slick.prototype._removeListeners = function (nodes) {
+        var targets = nodes ? new Set(nodes) : null;
+        var retained = [];
+        this.listeners.forEach(function (entry) {
+            if (!targets || targets.has(entry[0])) entry[0].removeEventListener(entry[1], entry[2], entry[3]);
+            else retained.push(entry);
+        });
+        this.listeners = retained;
+    };
     Slick.prototype._show = function () {
         return positiveInteger(this.options.slidesToShow, 1);
     };
@@ -508,12 +517,7 @@
         return this;
     };
     Slick.prototype._rebuild = function (silent) {
-        var controls = new Set(this.generated);
-        this.listeners = this.listeners.filter(function (listener) {
-            if (!controls.has(listener[0])) return true;
-            listener[0].removeEventListener(listener[1], listener[2], listener[3]);
-            return false;
-        });
+        this._removeListeners(this.generated);
         this.generated.forEach(function (node) { if (node.parentNode) node.remove(); });
         this.generated = [];
         this.slideCount = this.slides.length;
@@ -537,7 +541,7 @@
     Slick.prototype.destroy = function () {
         if(this.unslicked)return this;clearInterval(this._timer);clearTimeout(this._transitionTimer);clearTimeout(this._resizeTimer);
         this._changePending = false;
-        this.listeners.forEach(function(x){x[0].removeEventListener(x[1],x[2],x[3]);});this.listeners=[];
+        this._removeListeners();
         if(this._observer)this._observer.disconnect();this.generated.forEach(function(n){if(n.parentNode)n.remove();});
         if(this.list&&this.list.parentNode)this.list.remove();
         this._tabIndexState.forEach(function (tabIndex, node) {
