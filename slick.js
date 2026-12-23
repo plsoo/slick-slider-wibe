@@ -19,6 +19,9 @@
         nextArrow:'<button class="slick-next" aria-label="Next" type="button">Next</button>'
     };
     var slideAttributes = ['class', 'style', 'aria-hidden', 'data-slick-index'];
+    var focusableSelector = 'a[href],area[href],input:not([disabled]),select:not([disabled]),' +
+        'textarea:not([disabled]),button:not([disabled]),iframe,[tabindex],' +
+        'audio[controls],video[controls],summary';
 
     function emit(el, name, detail) { el.dispatchEvent(new CustomEvent(name, {bubbles:true, detail:detail})); }
     function rememberSlide(slide) {
@@ -101,39 +104,44 @@
         if (this.options.autoplay) this.play(); emit(this.element,'init',{slick:this});
     };
     Slick.prototype._buildClones = function () {
-        var self = this;
         var cloneCount = this.options.infinite && !this.options.fade && this.slideCount > this._show()
             ? this._show() : 0;
-        var leading = [], trailing = [];
-        this.track.replaceChildren();
-        this.slides.forEach(function (slide, index) {
-            slide.classList.add('slick-slide');
-            slide.setAttribute('data-slick-index', index);
-        });
+        var leading = document.createDocumentFragment();
+        var trailing = document.createDocumentFragment();
 
-        for (var i = 0; i < cloneCount; i++) {
-            var before = this.slides[this.slideCount - cloneCount + i].cloneNode(true);
-            var after = this.slides[i].cloneNode(true);
-            [before, after].forEach(function (clone, index) {
-                clone.classList.add('slick-cloned');
-                clone.removeAttribute('id');
-                clone.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
-                clone.querySelectorAll('a,button,input,select,textarea,[tabindex]').forEach(function (node) {
-                    node.setAttribute('tabindex', '-1');
-                });
-                clone.setAttribute('aria-hidden', 'true');
-                clone.setAttribute('data-slick-index', index === 0
-                    ? String(self.slideCount - cloneCount + i - self.slideCount)
-                    : String(i + self.slideCount));
-            });
-            leading.push(before);
-            trailing.push(after);
+        for (var i = 0; i < this.slideCount; i++) {
+            this.slides[i].classList.add('slick-slide');
+            this.slides[i].setAttribute('data-slick-index', i);
         }
 
-        leading.forEach(function (slide) { self.track.appendChild(slide); });
-        this.slides.forEach(function (slide) { self.track.appendChild(slide); });
-        trailing.forEach(function (slide) { self.track.appendChild(slide); });
-        this._leadingCloneCount = leading.length;
+        for (var cloneIndex = 0; cloneIndex < cloneCount; cloneIndex++) {
+            var beforeIndex = this.slideCount - cloneCount + cloneIndex;
+            var before = this.slides[beforeIndex].cloneNode(true);
+            var after = this.slides[cloneIndex].cloneNode(true);
+            this._prepareClone(before, beforeIndex - this.slideCount);
+            this._prepareClone(after, cloneIndex + this.slideCount);
+            leading.appendChild(before);
+            trailing.appendChild(after);
+        }
+
+        var children = document.createDocumentFragment();
+        children.appendChild(leading);
+        for (var slideIndex = 0; slideIndex < this.slideCount; slideIndex++) {
+            children.appendChild(this.slides[slideIndex]);
+        }
+        children.appendChild(trailing);
+        this.track.replaceChildren(children);
+        this._leadingCloneCount = cloneCount;
+    };
+    Slick.prototype._prepareClone = function (clone, index) {
+        clone.classList.add('slick-cloned');
+        clone.removeAttribute('id');
+        clone.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
+        clone.querySelectorAll('a,button,input,select,textarea,[tabindex]').forEach(function (node) {
+            node.setAttribute('tabindex', '-1');
+        });
+        clone.setAttribute('aria-hidden', 'true');
+        clone.setAttribute('data-slick-index', index);
     };
     Slick.prototype._buildControls = function () {
         var host=target(this.options.appendArrows,this.element);
@@ -208,27 +216,22 @@
         slide.setAttribute('aria-hidden', active ? 'false' : 'true');
         if (!this.options.accessibility) return;
 
-        var selector = 'a[href],area[href],input:not([disabled]),select:not([disabled]),' +
-            'textarea:not([disabled]),button:not([disabled]),iframe,[tabindex],' +
-            'audio[controls],video[controls],summary';
-        var focusable = [];
-        if (slide.matches(selector)) focusable.push(slide);
-        var descendants = slide.querySelectorAll(selector);
-        for (var i = 0; i < descendants.length; i++) focusable.push(descendants[i]);
-
-        for (var j = 0; j < focusable.length; j++) {
-            var node = focusable[j];
-            if (!this._tabIndexState.has(node)) {
-                this._tabIndexState.set(node, node.getAttribute('tabindex'));
+        var descendants = slide.querySelectorAll(focusableSelector);
+        var self = this;
+        function updateTabIndex(node) {
+            if (!self._tabIndexState.has(node)) {
+                self._tabIndexState.set(node, node.getAttribute('tabindex'));
             }
             if (!active) {
                 node.setAttribute('tabindex', '-1');
             } else {
-                var originalTabIndex = this._tabIndexState.get(node);
+                var originalTabIndex = self._tabIndexState.get(node);
                 if (originalTabIndex === null) node.removeAttribute('tabindex');
                 else node.setAttribute('tabindex', originalTabIndex);
             }
         }
+        if (slide.matches(focusableSelector)) updateTabIndex(slide);
+        for (var i = 0; i < descendants.length; i++) updateTabIndex(descendants[i]);
     };
     Slick.prototype._classes = function () {
         var self=this, show=this._show(), count=this.slideCount, current=this.currentSlide;
