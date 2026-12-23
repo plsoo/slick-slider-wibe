@@ -161,7 +161,9 @@
         this.track.style.flexDirection = this.options.vertical ? 'column' : 'row';
         if (this.options.vertical) this.track.style.height = (100 * count / show) + '%';
         else this.track.style.width = (100 * count / show) + '%';
-        Array.from(this.track.children).forEach(function (slide) {
+        var slides = this.track.children;
+        for (var i = 0; i < slides.length; i++) {
+            var slide = slides[i];
             if (this.options.fade) {
                 slide.style.cssText += ';position:absolute;inset:0;width:100%;opacity:0;transition:opacity ' + this.options.speed + 'ms ' + this.options.cssEase;
             } else {
@@ -169,7 +171,7 @@
                 slide.style.minWidth = '0';
                 if (this.options.vertical) slide.style.minHeight = '0';
             }
-        }, this);
+        }
         if (this.options.centerMode && !this.options.vertical) this.list.style.padding = '0 ' + this.options.centerPadding;
         if (this.options.adaptiveHeight && this.slides[this.currentSlide]) this.list.style.height = this.slides[this.currentSlide].offsetHeight + 'px';
     };
@@ -185,17 +187,31 @@
     };
     Slick.prototype._classes = function () {
         var self=this, show=this._show(), count=this.slideCount, current=this.currentSlide;
-        Array.from(this.track.children).forEach(function(s){
-            var i=Number(s.getAttribute('data-slick-index')), clone=s.classList.contains('slick-cloned');
-            var active=i>=current&&i<current+show&&!clone;
-            s.classList.toggle('slick-active',active);s.classList.toggle('slick-current',i===current&&!clone);
-            s.classList.toggle('slick-center',self.options.centerMode&&i===current&&!clone);
-            s.setAttribute('aria-hidden',active?'false':'true');
-        });
-        if(this.dots)Array.from(this.dots.children).forEach(function(li,i){
-            var active=i===Math.floor(current/self._scroll());li.classList.toggle('slick-active',active);
-            var b=li.querySelector('button');if(b){b.setAttribute('aria-selected',active?'true':'false');b.tabIndex=active?0:-1;}
-        },this);
+        var trackSlides = this.track.children;
+        for (var i = 0; i < trackSlides.length; i++) {
+            var slide = trackSlides[i];
+            var index = Number(slide.getAttribute('data-slick-index'));
+            var clone = slide.classList.contains('slick-cloned');
+            var active = index >= current && index < current + show && !clone;
+            slide.classList.toggle('slick-active', active);
+            slide.classList.toggle('slick-current', index === current && !clone);
+            slide.classList.toggle('slick-center', self.options.centerMode && index === current && !clone);
+            slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+        }
+        if (this.dots) {
+            var dotItems = this.dots.children;
+            var activeDot = Math.floor(current / this._scroll());
+            for (var dotIndex = 0; dotIndex < dotItems.length; dotIndex++) {
+                var item = dotItems[dotIndex];
+                var isActive = dotIndex === activeDot;
+                item.classList.toggle('slick-active', isActive);
+                var button = item.firstElementChild;
+                if (button) {
+                    button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                    button.tabIndex = isActive ? 0 : -1;
+                }
+            }
+        }
         if(this.prevArrow){var start=!this.options.infinite&&current===0,end=!this.options.infinite&&current>=count-show;
             this.prevArrow.classList.toggle('slick-disabled',start);this.nextArrow.classList.toggle('slick-disabled',end);
             this.prevArrow.setAttribute('aria-disabled',start?'true':'false');this.nextArrow.setAttribute('aria-disabled',end?'true':'false');}
@@ -209,10 +225,18 @@
         if(this.options.pauseOnHover){this._on(this.list,'mouseenter',function(){self.interrupted=true;});this._on(this.list,'mouseleave',function(){self.interrupted=false;});}
         if(this.options.pauseOnFocus){this._on(this.element,'focusin',function(){self.focussed=true;});this._on(this.element,'focusout',function(){self.focussed=false;});}
         this._on(this.track,'transitionend',function(e){if(e.target===self.track)self._finish();});
-        this._on(this.list,'touchstart',function(e){var p=e.touches[0];self._touch={x:p.clientX,y:p.clientY};},{passive:true});
-        this._on(this.list,'mousedown',function(e){if(self.options.draggable)self._touch={x:e.clientX,y:e.clientY};});
-        this._on(this.list,'touchend',function(e){self._swipeEnd(e);});this._on(this.list,'mouseup',function(e){self._swipeEnd(e);});
-        this._on(this.list,'mouseleave',function(e){if(self._touch)self._swipeEnd(e);});
+        this._on(this.list, 'touchstart', function (event) {
+            if (!self.options.swipe || !event.touches.length) return;
+            var point = event.touches[0];
+            self._touch = {x:point.clientX, y:point.clientY};
+        }, {passive:true});
+        this._on(this.list, 'touchcancel', function () { self._touch = null; }, {passive:true});
+        this._on(this.list, 'mousedown', function (event) {
+            if (self.options.draggable && event.button === 0) self._touch = {x:event.clientX, y:event.clientY};
+        });
+        this._on(this.list, 'touchend', function (event) { self._swipeEnd(event); });
+        this._on(this.list, 'mouseup', function (event) { self._swipeEnd(event); });
+        this._on(this.list, 'mouseleave', function (event) { if (self._touch) self._swipeEnd(event); });
         this._on(window, 'resize', function () {
             clearTimeout(self._resizeTimer);
             self._resizeTimer = setTimeout(function () {
@@ -225,14 +249,30 @@
         });
         if(typeof ResizeObserver!=='undefined'){this._observer=new ResizeObserver(function(){self._dimensions();self._position(false);});this._observer.observe(this.element);}
     };
-    Slick.prototype._swipeEnd = function (e) {
-        if(!this._touch||!this.options.swipe)return;
-        var p=e.changedTouches?e.changedTouches[0]:e, delta=this.options.verticalSwiping?p.clientY-this._touch.y:p.clientX-this._touch.x;
-        this._touch=null;var extent=this.options.vertical?this.list.clientHeight:this.list.clientWidth;
-        if(Math.abs(delta)<extent/(Number(this.options.touchThreshold)||5))return;
-        var forward=delta<0;if(this.options.rtl&&!this.options.vertical)forward=!forward;
-        this._goTo(this.currentSlide+(forward?this._scroll():-this._scroll()),false,'swipe');
-        emit(this.element,'swipe',{slick:this,direction:forward?'left':'right'});
+    Slick.prototype._swipeEnd = function (event) {
+        if (!this._touch) return;
+        var start = this._touch;
+        this._touch = null;
+        if (!this.options.swipe || event.type === 'touchcancel') return;
+
+        var point = event.changedTouches && event.changedTouches.length ? event.changedTouches[0] : event;
+        if (!Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return;
+        var vertical = this.options.vertical || this.options.verticalSwiping;
+        var delta = vertical ? point.clientY - start.y : point.clientX - start.x;
+        var extent = vertical ? this.list.clientHeight : this.list.clientWidth;
+        var threshold = Math.max(1, Number(this.options.touchThreshold) || 5);
+        if (!extent || Math.abs(delta) < extent / threshold) return;
+
+        var forward = delta < 0;
+        if (this.options.rtl && !vertical) forward = !forward;
+        var previousSlide = this.currentSlide;
+        this._goTo(previousSlide + (forward ? this._scroll() : -this._scroll()), false, 'swipe');
+        if (this.currentSlide !== previousSlide) {
+            emit(this.element, 'swipe', {
+                slick:this,
+                direction:vertical ? (delta < 0 ? 'up' : 'down') : (delta < 0 ? 'left' : 'right')
+            });
+        }
     };
     Slick.prototype._responsive = function (initial) {
         var points = this._responsivePoints;
