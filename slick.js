@@ -608,8 +608,10 @@
         restoreAttribute(this.element, 'dir', this.originalDir);
         this.unslicked=true;if(this.element.slick===this)delete this.element.slick;emit(this.element,'destroy',{slick:this});return this;
     };
-    Slick.init = function (selector,options) {
-        return Array.from(document.querySelectorAll(selector)).map(function(el){return new Slick(el,options);});
+    Slick.init = function (selector, options) {
+        return Array.from(document.querySelectorAll(selector), function (element) {
+            return new Slick(element, options);
+        });
     };
     return Slick;
 }));
