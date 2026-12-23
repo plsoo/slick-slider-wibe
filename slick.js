@@ -137,7 +137,7 @@
         clone.classList.add('slick-cloned');
         clone.removeAttribute('id');
         clone.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
-        clone.querySelectorAll('a,button,input,select,textarea,[tabindex]').forEach(function (node) {
+        clone.querySelectorAll(focusableSelector).forEach(function (node) {
             node.setAttribute('tabindex', '-1');
         });
         clone.setAttribute('aria-hidden', 'true');
@@ -244,7 +244,7 @@
             slide.classList.toggle('slick-active', active);
             slide.classList.toggle('slick-current', index === current && !clone);
             slide.classList.toggle('slick-center', self.options.centerMode && index === current && !clone);
-            this._setSlideAccessibility(slide, active);
+            if (!clone) this._setSlideAccessibility(slide, active);
         }
         if (this.dots) {
             var dotItems = this.dots.children;
