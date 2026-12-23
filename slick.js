@@ -40,6 +40,7 @@
         this.originalOptions = Object.assign({}, this.options);
         this._cacheResponsivePoints();
         this.originalChildren = Array.from(element.children);
+        this._tabIndexState = new Map();
         this.originalSlideState = new Map(this.originalChildren.map(function (node) {
             return [node, {
                 className: node.getAttribute('class'), style: node.getAttribute('style'),
@@ -190,6 +191,32 @@
         this.track.style.transform=this.options.vertical?'translate3d(0,'+(-distance)+'px,0)':'translate3d('+(-distance)+'px,0,0)';
         if(this.options.adaptiveHeight&&this.slides[this.currentSlide])this.list.style.height=this.slides[this.currentSlide].offsetHeight+'px';
     };
+    Slick.prototype._setSlideAccessibility = function (slide, active) {
+        slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+        if (!this.options.accessibility) return;
+
+        var selector = 'a[href],area[href],input:not([disabled]),select:not([disabled]),' +
+            'textarea:not([disabled]),button:not([disabled]),iframe,[tabindex],' +
+            'audio[controls],video[controls],summary';
+        var focusable = [];
+        if (slide.matches(selector)) focusable.push(slide);
+        var descendants = slide.querySelectorAll(selector);
+        for (var i = 0; i < descendants.length; i++) focusable.push(descendants[i]);
+
+        for (var j = 0; j < focusable.length; j++) {
+            var node = focusable[j];
+            if (!this._tabIndexState.has(node)) {
+                this._tabIndexState.set(node, node.getAttribute('tabindex'));
+            }
+            if (!active) {
+                node.setAttribute('tabindex', '-1');
+            } else {
+                var originalTabIndex = this._tabIndexState.get(node);
+                if (originalTabIndex === null) node.removeAttribute('tabindex');
+                else node.setAttribute('tabindex', originalTabIndex);
+            }
+        }
+    };
     Slick.prototype._classes = function () {
         var self=this, show=this._show(), count=this.slideCount, current=this.currentSlide;
         var trackSlides = this.track.children;
@@ -201,7 +228,7 @@
             slide.classList.toggle('slick-active', active);
             slide.classList.toggle('slick-current', index === current && !clone);
             slide.classList.toggle('slick-center', self.options.centerMode && index === current && !clone);
-            slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+            this._setSlideAccessibility(slide, active);
         }
         if (this.dots) {
             var dotItems = this.dots.children;
@@ -417,6 +444,10 @@
         this.listeners.forEach(function(x){x[0].removeEventListener(x[1],x[2],x[3]);});this.listeners=[];
         if(this._observer)this._observer.disconnect();this.generated.forEach(function(n){if(n.parentNode)n.remove();});
         if(this.list&&this.list.parentNode)this.list.remove();
+        this._tabIndexState.forEach(function (tabIndex, node) {
+            if (tabIndex === null) node.removeAttribute('tabindex');
+            else node.setAttribute('tabindex', tabIndex);
+        });
         this.originalChildren.forEach(function (slide) {
             var state = this.originalSlideState.get(slide);
             [['class', state.className], ['style', state.style], ['aria-hidden', state.ariaHidden],
