@@ -418,14 +418,28 @@
         if(this.options.focusOnChange&&this.slides[this.currentSlide])this.slides[this.currentSlide].focus();
         if(this.options.autoplay&&!this.paused)this.play();
     };
+    Slick.prototype._loadImage = function (image) {
+        var source = image.getAttribute('data-lazy');
+        var self = this;
+        if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+        if (image.dataset.sizes) image.sizes = image.dataset.sizes;
+        image.addEventListener('load', function () {
+            emit(self.element, 'lazyLoaded', {slick:self, image:image, source:source});
+        }, {once:true});
+        image.addEventListener('error', function () {
+            image.classList.add('slick-lazyload-error');
+            emit(self.element, 'lazyLoadError', {slick:self, image:image, source:source});
+        }, {once:true});
+        image.src = source;
+        image.removeAttribute('data-lazy');
+        image.removeAttribute('data-srcset');
+        image.removeAttribute('data-sizes');
+    };
     Slick.prototype._lazyLoad = function () {
-        var end=Math.min(this.slideCount,this.currentSlide+this._show());
-        for(var i=this.currentSlide;i<end;i++)if(this.slides[i])this.slides[i].querySelectorAll('img[data-lazy]').forEach(function(img){
-            var src=img.getAttribute('data-lazy');if(img.dataset.srcset)img.srcset=img.dataset.srcset;if(img.dataset.sizes)img.sizes=img.dataset.sizes;
-            img.addEventListener('load',function(){emit(this.element,'lazyLoaded',{slick:this,image:img,source:src});}.bind(this),{once:true});
-            img.addEventListener('error',function(){img.classList.add('slick-lazyload-error');emit(this.element,'lazyLoadError',{slick:this,image:img,source:src});}.bind(this),{once:true});
-            img.src=src;img.removeAttribute('data-lazy');img.removeAttribute('data-srcset');img.removeAttribute('data-sizes');
-        },this);
+        var end = Math.min(this.slideCount, this.currentSlide + this._show());
+        for (var i = this.currentSlide; i < end; i++) {
+            if (this.slides[i]) this.slides[i].querySelectorAll('img[data-lazy]').forEach(this._loadImage, this);
+        }
     };    Slick.prototype.next = Slick.prototype.slickNext = function () { return this._goTo(this.currentSlide+this._scroll()); };
     Slick.prototype.prev = Slick.prototype.slickPrev = function () { return this._goTo(this.currentSlide-this._scroll()); };
     Slick.prototype.goTo = Slick.prototype.slickGoTo = function (index,dontAnimate) { return this._goTo(parseInt(index,10)||0,dontAnimate); };
