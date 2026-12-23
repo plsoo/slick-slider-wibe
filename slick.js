@@ -399,15 +399,27 @@
         if (!initial) emit(this.element, 'breakpoint', {slick:this, breakpoint:bp});
         return true;
     };
-    Slick.prototype._goTo = function (index,dontAnimate,source) {
-        if(this.unslicked||!this.slideCount||(this.animating&&this.options.waitForAnimate))return this;
-        var old=this.currentSlide,max=this.options.infinite?this.slideCount-1:Math.max(0,this.slideCount-this._show());
-        index=this.options.infinite?((index%this.slideCount)+this.slideCount)%this.slideCount:Math.max(0,Math.min(max,index));
-        if(index===old)return this;emit(this.element,'beforeChange',{slick:this,currentSlide:old,nextSlide:index,source:source||'api'});
-        this.currentSlide=index;this._classes();this._position(!dontAnimate);this._lazyLoad();
-        this._changePending=true;
-        this.animating=!dontAnimate&&Number(this.options.speed)>0;clearTimeout(this._transitionTimer);
-        this._transitionTimer=setTimeout(this._finish.bind(this),this.animating?Number(this.options.speed)+30:0);return this;
+    Slick.prototype._normalizeIndex = function (index) {
+        var maximum = this.options.infinite ? this.slideCount - 1 : Math.max(0, this.slideCount - this._show());
+        return this.options.infinite
+            ? ((index % this.slideCount) + this.slideCount) % this.slideCount
+            : Math.max(0, Math.min(maximum, index));
+    };
+    Slick.prototype._goTo = function (index, dontAnimate, source) {
+        if (this.unslicked || !this.slideCount || (this.animating && this.options.waitForAnimate)) return this;
+        var previous = this.currentSlide;
+        index = this._normalizeIndex(index);
+        if (index === previous) return this;
+        emit(this.element, 'beforeChange', {slick:this, currentSlide:previous, nextSlide:index, source:source || 'api'});
+        this.currentSlide = index;
+        this._classes();
+        this._position(!dontAnimate);
+        this._lazyLoad();
+        this._changePending = true;
+        this.animating = !dontAnimate && Number(this.options.speed) > 0;
+        clearTimeout(this._transitionTimer);
+        this._transitionTimer = setTimeout(this._finish.bind(this), this.animating ? Number(this.options.speed) + 30 : 0);
+        return this;
     };
     Slick.prototype._finish = function () {
         if (this.unslicked || !this._changePending) return;
