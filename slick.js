@@ -215,17 +215,18 @@
         if (this.options.centerMode && !this.options.vertical) this.list.style.padding = '0 ' + this.options.centerPadding;
         if (this.options.adaptiveHeight && this.slides[this.currentSlide]) this.list.style.height = this.slides[this.currentSlide].offsetHeight + 'px';
     };
-    Slick.prototype._slideOffset = function () {
-        var size=this.options.vertical?this.list.clientHeight/this._show():this.list.clientWidth/this._show();
-        var distance=(this._leadingCloneCount+this.currentSlide)*size;
-        if(this.options.rtl&&!this.options.vertical)distance=-distance;
+    Slick.prototype._slideOffset = function (slideIndex) {
+        var size = this.options.vertical ? this.list.clientHeight / this._show() : this.list.clientWidth / this._show();
+        var index = slideIndex === undefined ? this.currentSlide : slideIndex;
+        var distance = (this._leadingCloneCount + index) * size;
+        if (this.options.rtl && !this.options.vertical) distance = -distance;
         return -distance;
     };
-    Slick.prototype._position = function (animate) {
+    Slick.prototype._position = function (animate, slideIndex) {
         if(!this.track)return;
         this.track.style.transition=animate&&this.options.useCSS!==false?'transform '+this.options.speed+'ms '+this.options.cssEase:'none';
         if(this.options.fade){this.slides.forEach(function(s,i){s.style.zIndex=i===this.currentSlide?this.options.zIndex:this.options.zIndex-1;s.style.opacity=i===this.currentSlide?'1':'0';},this);return;}
-        var offset=this._slideOffset();
+        var offset=this._slideOffset(slideIndex);
         this.track.style.transform=this.options.vertical?'translate3d(0,'+offset+'px,0)':'translate3d('+offset+'px,0,0)';
         if(this.options.adaptiveHeight&&this.slides[this.currentSlide])this.list.style.height=this.slides[this.currentSlide].offsetHeight+'px';
     };
@@ -411,12 +412,19 @@
     Slick.prototype._goTo = function (index, dontAnimate, source) {
         if (this.unslicked || !this.slideCount || (this.animating && this.options.waitForAnimate)) return this;
         var previous = this.currentSlide;
+        var requestedIndex = index;
         index = this._normalizeIndex(index);
         if (index === previous) return this;
+        var transitionIndex = index;
+        if (this.options.infinite && this._leadingCloneCount && !dontAnimate && Number(this.options.speed) > 0) {
+            if (index === 0 && requestedIndex > previous) transitionIndex = this.slideCount;
+            else if (index === this.slideCount - 1 && requestedIndex < previous) transitionIndex = -1;
+        }
         emit(this.element, 'beforeChange', {slick:this, currentSlide:previous, nextSlide:index, source:source || 'api'});
         this.currentSlide = index;
         this._classes();
-        this._position(!dontAnimate);
+        this._transitionClone = transitionIndex !== index;
+        this._position(!dontAnimate, transitionIndex);
         this._lazyLoad();
         this._changePending = true;
         this.animating = !dontAnimate && Number(this.options.speed) > 0;
@@ -429,6 +437,10 @@
         this._changePending = false;
         clearTimeout(this._transitionTimer);
         this.animating = false;
+        if (this._transitionClone) {
+            this._transitionClone = false;
+            this._position(false);
+        }
         emit(this.element,'afterChange',{slick:this,currentSlide:this.currentSlide});
         if(this.options.focusOnChange&&this.slides[this.currentSlide])this.slides[this.currentSlide].focus();
         if(this.options.autoplay&&!this.paused)this.play();
