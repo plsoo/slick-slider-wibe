@@ -49,7 +49,8 @@
         this.originalClass = element.getAttribute('class'); this.originalStyle = element.getAttribute('style');
         this.originalDir = element.getAttribute('dir'); this.listeners = []; this.generated = [];
         this.currentSlide = Math.max(0, Number(this.options.initialSlide) || 0);
-        this.animating = false; this.unslicked = false; this.paused = !this.options.autoplay;
+        this.animating = false; this._changePending = false;
+        this.unslicked = false; this.paused = !this.options.autoplay;
         this.interrupted = false; this.focussed = false; this._timer = null; this._transitionTimer = null;
         this._resizeTimer = null; this._touch = null; this._breakpoint = null;
         this.slides = this.originalChildren.filter(function (node) {
@@ -228,7 +229,9 @@
         if(this.options.focusOnSelect)this._on(this.track,'click',function(e){var s=e.target.closest('.slick-slide');if(s)self.goTo(Number(s.getAttribute('data-slick-index')));});
         if(this.options.pauseOnHover){this._on(this.list,'mouseenter',function(){self.interrupted=true;});this._on(this.list,'mouseleave',function(){self.interrupted=false;});}
         if(this.options.pauseOnFocus){this._on(this.element,'focusin',function(){self.focussed=true;});this._on(this.element,'focusout',function(){self.focussed=false;});}
-        this._on(this.track,'transitionend',function(e){if(e.target===self.track)self._finish();});
+        this._on(this.track, 'transitionend', function (event) {
+            if (event.target === self.track && self.animating) self._finish();
+        });
         this._on(this.list, 'touchstart', function (event) {
             if (!self.options.swipe || !event.touches.length) return;
             var point = event.touches[0];
@@ -311,11 +314,15 @@
         index=this.options.infinite?((index%this.slideCount)+this.slideCount)%this.slideCount:Math.max(0,Math.min(max,index));
         if(index===old)return this;emit(this.element,'beforeChange',{slick:this,currentSlide:old,nextSlide:index,source:source||'api'});
         this.currentSlide=index;this._classes();this._position(!dontAnimate);this._lazyLoad();
+        this._changePending=true;
         this.animating=!dontAnimate&&Number(this.options.speed)>0;clearTimeout(this._transitionTimer);
         this._transitionTimer=setTimeout(this._finish.bind(this),this.animating?Number(this.options.speed)+30:0);return this;
     };
     Slick.prototype._finish = function () {
-        if(this.unslicked)return;clearTimeout(this._transitionTimer);this.animating=false;
+        if (this.unslicked || !this._changePending) return;
+        this._changePending = false;
+        clearTimeout(this._transitionTimer);
+        this.animating = false;
         emit(this.element,'afterChange',{slick:this,currentSlide:this.currentSlide});
         if(this.options.focusOnChange&&this.slides[this.currentSlide])this.slides[this.currentSlide].focus();
         if(this.options.autoplay&&!this.paused)this.play();
@@ -406,6 +413,7 @@
     Slick.prototype.unslick = function (breakpoint) { emit(this.element,'unslick',{slick:this,breakpoint:breakpoint});return this.destroy(); };
     Slick.prototype.destroy = function () {
         if(this.unslicked)return this;clearInterval(this._timer);clearTimeout(this._transitionTimer);clearTimeout(this._resizeTimer);
+        this._changePending = false;
         this.listeners.forEach(function(x){x[0].removeEventListener(x[1],x[2],x[3]);});this.listeners=[];
         if(this._observer)this._observer.disconnect();this.generated.forEach(function(n){if(n.parentNode)n.remove();});
         if(this.list&&this.list.parentNode)this.list.remove();
