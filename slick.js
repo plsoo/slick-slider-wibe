@@ -38,15 +38,7 @@
         if (element.hasAttribute('data-slick')) data = JSON.parse(element.getAttribute('data-slick'));
         this.element = element; this.options = Object.assign({}, defaults, data, options || {});
         this.originalOptions = Object.assign({}, this.options);
-        this._responsivePoints = Array.isArray(this.originalOptions.responsive)
-            ? this.originalOptions.responsive.reduce(function (points, point) {
-                var breakpoint = Number(point && point.breakpoint);
-                if (Number.isFinite(breakpoint)) points.push({breakpoint:breakpoint, settings:point.settings});
-                return points;
-            }, []).sort(function (a, b) {
-                return this.originalOptions.mobileFirst
-                    ? a.breakpoint - b.breakpoint : b.breakpoint - a.breakpoint;
-            }.bind(this)) : [];
+        this._cacheResponsivePoints();
         this.originalChildren = Array.from(element.children);
         this.originalSlideState = new Map(this.originalChildren.map(function (node) {
             return [node, {
@@ -66,6 +58,17 @@
         this.slideCount = this.slides.length; this._init(); element.slick = this;
     }
     Slick.defaults = defaults;
+    Slick.prototype._cacheResponsivePoints = function () {
+        var points = this.originalOptions.responsive;
+        this._responsivePoints = Array.isArray(points) ? points.reduce(function (result, point) {
+            var breakpoint = Number(point && point.breakpoint);
+            if (Number.isFinite(breakpoint)) result.push({breakpoint:breakpoint, settings:point.settings});
+            return result;
+        }, []).sort(function (a, b) {
+            return this.originalOptions.mobileFirst
+                ? a.breakpoint - b.breakpoint : b.breakpoint - a.breakpoint;
+        }.bind(this)) : [];
+    };
     Slick.prototype._on = function (node, type, fn, options) {
         node.addEventListener(type, fn, options || false); this.listeners.push([node,type,fn,options || false]);
     };
@@ -287,9 +290,33 @@
     Slick.prototype.getCurrent = Slick.prototype.slickCurrentSlide = function () { return this.currentSlide; };
     Slick.prototype.getSlick = function () { return this; };
     Slick.prototype.getOption = Slick.prototype.slickGetOption = function (name) { return this.options[name]; };
-    Slick.prototype.setOption = Slick.prototype.slickSetOption = function (name,value,refresh) {
-        if(name&&typeof name==='object'){Object.assign(this.options,name);refresh=value;}else this.options[name]=value;
-        if(refresh){this._dimensions();this._position(false);this._classes();}return this;
+    Slick.prototype.setOption = Slick.prototype.slickSetOption = function (name, value, refresh) {
+        var updates;
+        if (name && typeof name === 'object') {
+            updates = name;
+            refresh = value;
+        } else {
+            updates = {};
+            updates[name] = value;
+        }
+        Object.assign(this.options, updates);
+        Object.assign(this.originalOptions, updates);
+        if (Object.prototype.hasOwnProperty.call(updates, 'responsive') ||
+            Object.prototype.hasOwnProperty.call(updates, 'mobileFirst')) {
+            this._cacheResponsivePoints();
+            this._breakpoint = null;
+        }
+        if (refresh) {
+            if (!this.options.infinite) {
+                this.currentSlide = Math.min(this.currentSlide, Math.max(0, this.slideCount - this._show()));
+            } else if (this.slideCount) {
+                this.currentSlide %= this.slideCount;
+            }
+            if (this.options.autoplay) this.play();
+            else this.pause();
+            this._rebuild();
+        }
+        return this;
     };
     Slick.prototype.pause = Slick.prototype.slickPause = function () { clearInterval(this._timer);this.paused=true;return this; };
     Slick.prototype.play = Slick.prototype.slickPlay = function () {
