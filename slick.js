@@ -39,12 +39,13 @@
         this.element = element; this.options = Object.assign({}, defaults, data, options || {});
         this.originalOptions = Object.assign({}, this.options);
         this._responsivePoints = Array.isArray(this.originalOptions.responsive)
-            ? this.originalOptions.responsive.filter(function (point) {
-                return point && Number.isFinite(Number(point.breakpoint));
-            }).slice().sort(function (a, b) {
+            ? this.originalOptions.responsive.reduce(function (points, point) {
+                var breakpoint = Number(point && point.breakpoint);
+                if (Number.isFinite(breakpoint)) points.push({breakpoint:breakpoint, settings:point.settings});
+                return points;
+            }, []).sort(function (a, b) {
                 return this.originalOptions.mobileFirst
-                    ? Number(a.breakpoint) - Number(b.breakpoint)
-                    : Number(b.breakpoint) - Number(a.breakpoint);
+                    ? a.breakpoint - b.breakpoint : b.breakpoint - a.breakpoint;
             }.bind(this)) : [];
         this.originalChildren = Array.from(element.children);
         this.originalSlideState = new Map(this.originalChildren.map(function (node) {
@@ -209,7 +210,16 @@
         this._on(this.list,'mousedown',function(e){if(self.options.draggable)self._touch={x:e.clientX,y:e.clientY};});
         this._on(this.list,'touchend',function(e){self._swipeEnd(e);});this._on(this.list,'mouseup',function(e){self._swipeEnd(e);});
         this._on(this.list,'mouseleave',function(e){if(self._touch)self._swipeEnd(e);});
-        this._on(window,'resize',function(){clearTimeout(self._resizeTimer);self._resizeTimer=setTimeout(function(){self._responsive(false);if(!self.unslicked){self._dimensions();self._position(false);}},80);});
+        this._on(window, 'resize', function () {
+            clearTimeout(self._resizeTimer);
+            self._resizeTimer = setTimeout(function () {
+                var breakpointChanged = self._responsive(false);
+                if (!self.unslicked && !breakpointChanged) {
+                    self._dimensions();
+                    self._position(false);
+                }
+            }, 80);
+        });
         if(typeof ResizeObserver!=='undefined'){this._observer=new ResizeObserver(function(){self._dimensions();self._position(false);});this._observer.observe(this.element);}
     };
     Slick.prototype._swipeEnd = function (e) {
@@ -223,7 +233,7 @@
     };
     Slick.prototype._responsive = function (initial) {
         var points = this._responsivePoints;
-        if (!points.length) return;
+        if (!points.length) return false;
         var width = window.innerWidth;
         if (this.options.respondTo === 'slider' || this.options.respondTo === 'min') {
             var sliderWidth = this.element.getBoundingClientRect().width;
@@ -233,15 +243,20 @@
         var match = points.find(function (point) {
             return mobile ? width > Number(point.breakpoint) : width < Number(point.breakpoint);
         });
-        var bp = match ? Number(match.breakpoint) : null;
-        if(bp===this._breakpoint)return;this._breakpoint=bp;
-        if(match&&match.settings==='unslick'){this.unslick(bp);return;}
+        var bp = match ? match.breakpoint : null;
+        if (bp === this._breakpoint) return false;
+        this._breakpoint = bp;
+        if (match && match.settings === 'unslick') {
+            this.unslick(bp);
+            return true;
+        }
         this.options=Object.assign({},this.originalOptions,match?match.settings:{});
         if (!this.options.infinite) {
             this.currentSlide = Math.min(this.currentSlide, Math.max(0, this.slideCount - this._show()));
         }
         this._rebuild(true);
-        if(!initial)emit(this.element,'breakpoint',{slick:this,breakpoint:bp});
+        if (!initial) emit(this.element, 'breakpoint', {slick:this, breakpoint:bp});
+        return true;
     };
     Slick.prototype._goTo = function (index,dontAnimate,source) {
         if(this.unslicked||!this.slideCount||(this.animating&&this.options.waitForAnimate))return this;
