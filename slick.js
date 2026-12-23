@@ -158,7 +158,9 @@
         if (this.options.dots && this.slideCount>this._show()) {
             var dots=document.createElement('ul'); dots.className=this.options.dotsClass;
             var n=Math.ceil((this.options.infinite?this.slideCount:this.slideCount-this._show()+1)/this._scroll());
-            for(var i=0;i<n;i++){var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=String(i+1);li.appendChild(b);dots.appendChild(li);}
+            var items = document.createDocumentFragment();
+            for(var i=0;i<n;i++){var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=String(i+1);li.appendChild(b);items.appendChild(li);}
+            dots.appendChild(items);
             this.dots=dots; target(this.options.appendDots,this.element).appendChild(dots); this.generated.push(dots);
         }
         this._bindControls();
